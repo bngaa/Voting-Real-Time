@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Voting Real-Time</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            padding: 40px 20px;
+        }
+        .container {
+            max-width: 800px;
+            width: 100%;
+        }
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 25px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #1a1a2e;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        .subtitle {
+            color: #555;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        input[type="text"] {
+            width: 100%;
+            padding: 12px 16px;
+            margin-bottom: 12px;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            font-size: 15px;
+            transition: 0.3s;
+        }
+        input[type="text"]:focus {
+            border-color: #6c63ff;
+            outline: none;
+        }
+        .btn-primary {
+            background: #6c63ff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .btn-primary:hover {
+            background: #5a52d5;
+            transform: scale(1.02);
+        }
+        .btn-add {
+            background: #28a745;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 5px;
+        }
+        .poll-list {
+            list-style: none;
+            padding: 0;
+        }
+        .poll-list li {
+            padding: 14px 18px;
+            background: #f8f9fa;
+            margin-bottom: 8px;
+            border-radius: 10px;
+            border-left: 5px solid #6c63ff;
+            transition: 0.2s;
+        }
+        .poll-list li:hover {
+            background: #e9ecef;
+        }
+        .poll-list a {
+            text-decoration: none;
+            color: #1a1a2e;
+            font-weight: 600;
+            font-size: 18px;
+            display: block;
+        }
+        .poll-list small {
+            color: #888;
+            font-weight: normal;
+        }
+        .empty-state {
+            color: #888;
+            font-style: italic;
+            text-align: center;
+            padding: 20px 0;
+        }
+        .option-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .option-group input {
+            flex: 1;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Card: Buat Polling Baru -->
+        <div class="card">
+            <h1>Buat Polling Baru</h1>
+            <p class="subtitle">Isi pertanyaan dan minimal 2 opsi pilihan.</p>
+            <form method="POST" action="/buat_polling">
+                <input type="text" name="pertanyaan" placeholder="Masukkan pertanyaan..." required>
+                
+                <div class="option-group">
+                    <input type="text" name="opsi_pilihan" placeholder="Opsi 1" required>
+                </div>
+                <div class="option-group">
+                    <input type="text" name="opsi_pilihan" placeholder="Opsi 2" required>
+                </div>
+                <div id="extra-options"></div>
+                
+                <button type="button" class="btn-add" onclick="tambahOpsi()">+ Tambah Opsi</button>
+                <button type="submit" class="btn-primary" style="margin-top:15px; width:100%;">Buat Polling</button>
+            </form>
+        </div>
+
+        <!-- Card: Daftar Polling Aktif -->
+        <div class="card">
+            <h2>Polling Aktif</h2>
+            <ul class="poll-list">
+                {% if polls %}
+                    {% for id, poll in polls.items() %}
+                    <li>
+                        <a href="/polling/{{ id }}">
+                            {{ poll.pertanyaan }}
+                            <small> ({{ poll.pilihan|length }} opsi)</small>
+                        </a>
+                    </li>
+                    {% endfor %}
+                {% else %}
+                    <div class="empty-state">Belum ada polling. Buat yang pertama di atas!</div>
+                {% endif %}
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        function tambahOpsi() {
+            const container = document.getElementById('extra-options');
+            const div = document.createElement('div');
+            div.className = 'option-group';
+            div.innerHTML = `<input type="text" name="opsi_pilihan" placeholder="Opsi tambahan...">`;
+            container.appendChild(div);
+        }
+    </script>
+</body>
+</html>

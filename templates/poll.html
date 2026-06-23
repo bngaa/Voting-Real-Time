@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voting - {{ poll.pertanyaan }}</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; font-family: 'Inter', 'Segoe UI', sans-serif; }
+        body { background: #f9f7fe; display:flex; justify-content:center; align-items:center; min-height:100vh; padding:20px; }
+        .poll-container { background: #ffffff; max-width:750px; width:100%; padding: 40px 35px; border-radius: 28px; box-shadow: 0 15px 40px rgba(0,0,0,0.08); border:1px solid rgba(0,0,0,0.02); }
+        .back-link { display:inline-block; margin-bottom:20px; color:#4a3fcf; text-decoration:none; font-weight:600; }
+        .back-link:hover { text-decoration:underline; }
+        h1 { color:#1a1a2e; font-size:26px; margin-bottom:8px; border-left:6px solid #4a3fcf; padding-left:15px; }
+        .status-badge { display:flex; align-items:center; gap:8px; margin-bottom:25px; font-size:14px; color:#2d6a4f; background:#e8f5e9; padding:6px 14px; border-radius:30px; width:fit-content; }
+        .dot-hijau { width:10px; height:10px; background:#2d6a4f; border-radius:50%; display:inline-block; }
+        .option-item { background:#f8f9fc; border-radius:14px; padding:16px 20px; margin-bottom:14px; border:1.5px solid #e9ecf2; transition:0.2s; }
+        .option-item:hover { border-color:#4a3fcf; background:#f5f3ff; }
+        .option-header { display:flex; justify-content:space-between; align-items:center; }
+        .option-text { font-weight:600; color:#1a1a2e; }
+        .vote-btn { background:#4a3fcf; color:white; border:none; padding:8px 22px; border-radius:30px; font-weight:700; font-size:13px; cursor:pointer; transition:0.2s; }
+        .vote-btn:hover { background:#3b31b0; transform:scale(1.02); }
+        .vote-btn:disabled { background:#adb5bd; cursor:not-allowed; transform:none; }
+        .bar-container { width:100%; height:10px; background:#e3e6ed; border-radius:30px; overflow:hidden; margin:8px 0 4px 0; }
+        .bar-fill { height:100%; background: linear-gradient(90deg, #4a3fcf, #7b72e6); border-radius:30px; width:0%; transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+        .vote-count { font-size:14px; color:#6c757d; font-weight:500; }
+        .total-votes { margin-top:30px; text-align:center; font-size:15px; color:#6c757d; border-top:2px dashed #e9ecf2; padding-top:20px; }
+        #error-box { background:#fce4e4; color:#b33636; padding:12px 18px; border-radius:12px; margin-top:15px; display:none; border-left:5px solid #b33636; font-weight:500; }
+    </style>
+</head>
+<body>
+    <div class="poll-container">
+        <a href="/" class="back-link">← Kembali ke Daftar</a>
+        <h1> {{ poll.pertanyaan }}</h1>
+        <div class="status-badge">
+            <span class="dot-hijau"></span> 
+            <span id="status-koneksi">Terhubung (Real-Time)</span>
+        </div>
+
+        <div id="options-wrapper">
+            {% for option in poll.pilihan %}
+            <div class="option-item" id="opsi-{{ loop.index0 }}">
+                <div class="option-header">
+                    <span class="option-text">{{ option }}</span>
+                    <button class="vote-btn" data-index="{{ loop.index0 }}" id="tombol-{{ loop.index0 }}">
+                        Voting
+                    </button>
+                </div>
+                <div class="bar-container">
+                    <div class="bar-fill" id="progress-{{ loop.index0 }}"></div>
+                </div>
+                <div class="vote-count">
+                    <span id="jumlah-{{ loop.index0 }}">0</span> suara
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="total-votes" id="total-suara-text">Total: 0 suara</div>
+        <div id="error-box"> <span id="pesan-error"></span></div>
+    </div>
+
+    <script>
+        try {
+            // Ambil ID Polling dari URL (dikirim dari server Flask)
+            const idRuangVoting = "{{ poll_id }}";
+            
+            // Inisialisasi koneksi Socket.IO dengan auto-reconnect
+            const socket = io({
+                reconnection: true,
+                reconnectionAttempts: 5,
+                reconnectionDelay: 1000
+            });
+
+            // ========== 1. HANDLE STATUS KONEKSI ==========
+            socket.on('connect', function() {
+                document.getElementById('status-koneksi').innerText = 'Terhubung (Real-Time)';
+                document.getElementById('status-koneksi').style.color = '#2d6a4f';
+                // Gabung ke ruangan polling tertentu
+                socket.emit('join_ruangan', { id_ruang_voting: idRuangVoting });
+            });
+
+            socket.on('disconnect', function() {
+                document.getElementById('status-koneksi').innerText = 'Putus Koneksi! Refresh Halaman';
+                document.getElementById('status-koneksi').style.color = '#b33636';
+            });
+
+            socket.on('connect_error', function() {
+                document.getElementById('status-koneksi').innerText = 'Gagal Konek ke Server!';
+                document.getElementById('status-koneksi').style.color = '#b33636';
+                tampilkanError('Tidak bisa terhubung ke server. Pastikan server menyala di localhost:5000');
+            });
+
+            // ========== 2. HANDLE UPDATE HASIL VOTING (REAL-TIME) ==========
+            socket.on('update_hasil', function(data) {
+                try {
+                    if (data.id_ruang_voting === idRuangVoting) {
+                        const votes = data.suara_terbaru;
+                        const total = votes.reduce((a, b) => a + b, 0);
+                        
+                        votes.forEach((jumlah, idx) => {
+                            // Update angka suara
+                            document.getElementById('jumlah-' + idx).innerText = jumlah;
+                            // Update lebar progress bar
+                            const lebar = total === 0 ? 0 : (jumlah / total) * 100;
+                            document.getElementById('progress-' + idx).style.width = lebar + '%';
+                        });
+                        
+                        // Update total suara
+                        document.getElementById('total-suara-text').innerText = 'Total: ' + total + ' suara';
+                    }
+                } catch (e) {
+                    console.warn("Error update UI:", e);
+                }
+            });
+
+            // ========== 3. HANDLE ERROR & KONFIRMASI DARI SERVER ==========
+            socket.on('error_pesan', function(data) {
+                tampilkanError(data.pesan);
+            });
+
+            socket.on('vote_berhasil', function(data) {
+                // Sembunyikan error box kalau sukses
+                document.getElementById('error-box').style.display = 'none';
+                // Kasih notifikasi kecil di konsol (opsional)
+                console.log('Vote berhasil:', data.pesan);
+            });
+
+            // ========== 4. FUNGSI KIRIM VOTE ==========
+            function kirimVote(index) {
+                try {
+                    const btn = document.getElementById('tombol-' + index);
+                    
+                    // Cegah double klik / spam
+                    if (btn.disabled) {
+                        return;
+                    }
+
+                    // Disable tombol sementara
+                    btn.disabled = true;
+                    btn.innerText = 'Memproses...';
+                    document.getElementById('error-box').style.display = 'none';
+
+                    // Kirim suara ke server via WebSocket
+                    socket.emit('kirim_suara', {
+                        id_ruang_voting: idRuangVoting,
+                        index_opsi: index
+                    });
+
+                    // Reset tombol setelah 2 detik (kecuali ada error dari server)
+                    setTimeout(function() {
+                        // Cek apakah tombol masih disabled (artinya belum direset oleh error)
+                        if (btn.disabled) {
+                            btn.disabled = false;
+                            btn.innerText = 'Voting';
+                        }
+                    }, 2000);
+
+                } catch (err) {
+                    tampilkanError('Terjadi error di browser: ' + err.message);
+                    // Reset tombol kalau error
+                    const btn = document.getElementById('tombol-' + index);
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerText = 'Voting';
+                    }
+                }
+            }
+
+            // ========== 5. FUNGSI BANTU UNTUK ERROR ==========
+            function tampilkanError(pesan) {
+                const box = document.getElementById('error-box');
+                document.getElementById('pesan-error').innerText = pesan;
+                box.style.display = 'block';
+            }
+
+            // Pasang event klik untuk semua tombol voting tanpa inline onclick.
+            document.querySelectorAll('.vote-btn').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    const index = Number(btn.dataset.index);
+                    kirimVote(index);
+                });
+            });
+
+            // Biar fungsi kirimVote bisa diakses dari tombol di HTML
+            window.kirimVote = kirimVote;
+
+        } catch (error) {
+            // Fallback kalau seluruh JS mengalami error fatal
+            document.body.innerHTML = '<div style="padding:40px;text-align:center;color:red;font-size:20px;">⚠️ Gagal memuat aplikasi voting. Coba refresh browser atau restart server.</div>';
+            console.error("Fatal JS Error:", error);
+        }
+    </script>
+</body>
+</html>
